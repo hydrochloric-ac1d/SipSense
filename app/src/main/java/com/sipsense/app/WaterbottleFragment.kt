@@ -421,10 +421,12 @@ open class WaterbottleFragment : Fragment() {
             tvBottleBattery.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
             tvBottleBatteryStatus.text = getString(R.string.ambient_temp_status_waiting)
 
+            ivMetricTemp.setImageResource(R.drawable.ic_temperature)
             ivMetricTemp.imageTintList = ContextCompat.getColorStateList(requireContext(), R.color.text_secondary)
             tvBottleAmbientTemp.text = "--"
             tvBottleAmbientTemp.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
             tvBottleTempStatus.text = getString(R.string.ambient_temp_status_waiting)
+            tvBottleTempStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
         }
         updateScanUiState(bleManager?.isScanningActive == true)
     }
@@ -439,10 +441,19 @@ open class WaterbottleFragment : Fragment() {
         mainAct?.currentBottleWaterLevel = waterLevel
         mainAct?.isBottleAtRest = isAtRest
         val battery = json.optInt("batteryLevel", 95)
-        val temp = if (json.has("ambientTemperature")) {
-            json.optDouble("ambientTemperature", 24.0)
-        } else {
-            json.optDouble("temperature", 24.0)
+        val isTempReadFailed = json.optString("status").equals("Read Failed", ignoreCase = true)
+            || json.optString("tempSensorStatus").equals("Read Failed", ignoreCase = true)
+            || json.optString("error").contains("Read Failed", ignoreCase = true)
+            || json.optBoolean("readFailed", false)
+            || json.optBoolean("isReadFailed", false)
+
+        val temp: Double? = when {
+            isTempReadFailed -> null
+            json.has("ambientTemperature") && !json.isNull("ambientTemperature") ->
+                json.optDouble("ambientTemperature", Double.NaN).takeIf { !it.isNaN() }
+            json.has("temperature") && !json.isNull("temperature") ->
+                json.optDouble("temperature", Double.NaN).takeIf { !it.isNaN() }
+            else -> null
         }
 
         // 1. Water metric (500 ml bottle capacity)
@@ -466,13 +477,31 @@ open class WaterbottleFragment : Fragment() {
         }
 
         // 3. Temperature metric
-        ivMetricTemp.imageTintList = ContextCompat.getColorStateList(requireContext(), R.color.strength_fair)
-        tvBottleAmbientTemp.text = String.format(Locale.US, "%.1f°C", temp)
-        tvBottleAmbientTemp.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
-        tvBottleTempStatus.text = when {
-            temp < 20 -> getString(R.string.ambient_temp_status_cool)
-            temp > 28 -> getString(R.string.ambient_temp_status_warm)
-            else      -> getString(R.string.ambient_temp_status_normal)
+        if (isTempReadFailed) {
+            ivMetricTemp.setImageResource(R.drawable.ic_error)
+            ivMetricTemp.imageTintList = ContextCompat.getColorStateList(requireContext(), R.color.strength_weak)
+            tvBottleAmbientTemp.text = "--"
+            tvBottleAmbientTemp.setTextColor(ContextCompat.getColor(requireContext(), R.color.strength_weak))
+            tvBottleTempStatus.text = getString(R.string.ambient_temp_status_error)
+            tvBottleTempStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.strength_weak))
+        } else if (temp == null) {
+            ivMetricTemp.setImageResource(R.drawable.ic_temperature)
+            ivMetricTemp.imageTintList = ContextCompat.getColorStateList(requireContext(), R.color.strength_fair)
+            tvBottleAmbientTemp.text = "--"
+            tvBottleAmbientTemp.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            tvBottleTempStatus.text = getString(R.string.ambient_temp_status_waiting)
+            tvBottleTempStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
+        } else {
+            ivMetricTemp.setImageResource(R.drawable.ic_temperature)
+            ivMetricTemp.imageTintList = ContextCompat.getColorStateList(requireContext(), R.color.strength_fair)
+            tvBottleAmbientTemp.text = String.format(Locale.US, "%.1f°C", temp)
+            tvBottleAmbientTemp.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            tvBottleTempStatus.text = when {
+                temp < 20 -> getString(R.string.ambient_temp_status_cool)
+                temp > 28 -> getString(R.string.ambient_temp_status_warm)
+                else      -> getString(R.string.ambient_temp_status_normal)
+            }
+            tvBottleTempStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
         }
     }
 
